@@ -55,6 +55,14 @@ body{margin:0;background:var(--ink);color:var(--fg);font-family:var(--body);font
 #info{display:flex;gap:12px;align-items:center;min-width:0;height:150px;padding:8px 12px;box-sizing:border-box}
 #portrait{flex:0 0 auto;width:88px;height:88px;display:grid;place-items:center;color:var(--gold);background:radial-gradient(#2a2418,#0b0d0c)}
 #portrait svg{width:54px;height:54px}
+#portrait{position:relative;overflow:hidden}
+#portrait.p3d{background:radial-gradient(circle at 50% 38%,#4a4230,#14120d 70%)}
+#portrait canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.grp{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.gu{display:flex;align-items:center;gap:5px;min-height:30px;background:#1b1812;border:1px solid #5b4b2a;color:var(--gold);padding:2px 8px;border-radius:3px;cursor:pointer;font:600 12px var(--body)}
+.gu:hover,.gu:focus-visible{border-color:var(--trim-hi);outline:none}
+.gu svg{width:18px;height:18px}.gu b{color:var(--fg)}
+.vs{font-size:12px;line-height:1.35}.vs .up{color:var(--ok)}.vs .dn{color:#e8836f}
 #stats{min-width:0}
 #stats h3{font:700 16px var(--display);color:var(--gold);margin:0 0 4px;text-wrap:balance}
 #stats p{margin:2px 0;font-size:12px}
@@ -720,11 +728,11 @@ function healStep(dt){                           // el sanador cura cada segundo
   for(const u of S.units){const T=TYPES[u.t];if(!T.heal||u.hp<=0||u.inShip)continue;u.hl=(u.hl||0)-dt;if(u.hl>0)continue;u.hl=1;
     const hurtL=[];around(u.x,u.y,110,v=>{if(v!==u&&v.own===u.own&&v.hp>0&&v.hp<v.max&&!v.sea&&(v.healAt||0)<=S.t&&Math.hypot(v.x-u.x,v.y-u.y)<110)hurtL.push(v)});
     if(!hurtL.length)continue;hurtL.sort((a,b)=>a.hp/a.max-b.hp/b.max);u.healT=.9;
-    for(const v of hurtL.slice(0,4)){v.hp=Math.min(v.max,v.hp+T.heal);v.healAt=S.t+1;fx("heal",v.x,v.y,hAt(v.x,v.y)+22)}}}
+    for(const v of hurtL.slice(0,4)){v.hp=Math.min(v.max,v.hp+T.heal);v.healAt=S.t+1;if(visible(v))fx("heal",v.x,v.y,hAt(v.x,v.y)+22)}}}
 function holdBases(dt){                           // cada base suya necesita al menos un soldado dentro del circulo
   for(const u of S.units)u.inBase=null;
   for(const p of S.pts){p.nIn=0;if(p.own<0)continue;
-    around(p.x,p.y,40,u=>{if(u.hp>0&&!u.sea&&u.own===p.own&&Math.hypot(u.x-p.x,u.y-p.y)<38){p.nIn++;u.inBase=p}});
+    around(p.x,p.y,46,u=>{if(u.hp>0&&!u.sea&&u.own===p.own&&Math.hypot(u.x-p.x,u.y-p.y)<44){p.nIn++;u.inBase=p}});
     if(p.nIn===0&&p.prog<=0){p.empty=(p.empty||0)+dt;
       if(p.empty>2.5){const was=p.own;p.own=-1;p.empty=0;refreshBase(p);              // sin guardia se pierde: queda libre
         if(was===ME)log(`Tu base en <b>${LANDS[p.li].n}</b> se ha quedado sin guardia y está libre.`)}}
@@ -751,7 +759,7 @@ function step(dt){
     if(u.board&&(u.board.hp<=0||u.board.carry.length>=HOLD)){u.board=null;u.ord=false}
     const busy=u.ord&&(u.path||u.tgt||u.board);
     if(!u.tgt&&!busy&&u.aq<=0){                     // instinto: solo sin orden pendiente
-      u.aq=.3;let best=null,bd=u.guard?130:170;
+      u.aq=.3;let best=null,bd=u.guard?130:170;if(u.inBase&&u.inBase.nIn<=1)bd=Math.min(bd,TYPES[u.t].rng+38);
       if(!u.guard&&S.pts.some(p=>p.own!==u.own&&Math.abs(p.x-u.x)<44&&Math.abs(p.y-u.y)<44))bd=70;   // tomando un circulo: no se distrae
       around(u.x,u.y,bd,e=>{if(e.own!==u.own&&e.hp>0&&e.sea===u.sea){const d=dist(u,e);if(d<bd){bd=d;best=e}}});
       if(best)u.tgt=best}
@@ -759,7 +767,7 @@ function step(dt){
     if(u.guard){if(u.hx===undefined){u.hx=u.x;u.hy=u.y}            // el guardia no se aleja de su circulo
       if(Math.hypot(u.x-u.hx,u.y-u.hy)>160){u.tgt=null;u.path=[{x:u.hx,y:u.hy}];u.ord=true}}
     if(u.board){gx=u.board.x;gy=u.board.y;
-      if(dist(u,u.board)<74){u.board.carry.push(u);u.keep=u.hp;u.hp=0;u.inShip=true;if(NET.role==="host")NET.boarded.add(u.id&65535);continue}}
+      if(dist(u,u.board)<74&&!keepGuard(u,u.board.x,u.board.y)){u.board.carry.push(u);u.keep=u.hp;u.hp=0;u.inShip=true;if(NET.role==="host")NET.boarded.add(u.id&65535);continue}}
     else if(u.tgt){
       const d=dist(u,u.tgt);
       if(d>T.rng){
@@ -779,7 +787,7 @@ function step(dt){
         u.f=Math.atan2(gx-u.x,gy-u.y);u.w+=dt*T.spd/26;u.mv=true;
         const G=u.sea?SGRID:LGRID,cel=(x,y)=>G[cellOf(x,y)]===1,      // misma rejilla que A*: lo que planifica, se puede andar
           ok=(x,y)=>cel(x,y)||(!cel(u.x,u.y)&&(u.sea?seaAt(x,y):landAt(x,y)));
-        if(keepGuard(u,nx,ny)){u.path=null;u.ord=false;u.board=null}
+        if(keepGuard(u,nx,ny)){u.path=null;u.ord=false;u.board=null;if(u.tgt&&dist(u,u.tgt)>T.rng+38)u.tgt=null}
         else if(ok(nx,ny)){u.x=nx;u.y=ny}else if(ok(nx,u.y))u.x=nx;else if(ok(u.x,ny))u.y=ny;
         else{const L=!u.sea&&OBG&&u.path&&u.path.length&&(u.rbT||0)<S.t?u.path[u.path.length-1]:null,p=L&&astar(u.x,u.y,L.x,L.y,LGRID);
           if(p&&p.length){u.rbT=S.t+.5;u.path=p.map(q=>({x:q.x,y:q.y}));if(LGRID[cellOf(L.x,L.y)])u.path[u.path.length-1]={x:L.x,y:L.y}}
@@ -952,7 +960,7 @@ function aiTurn(pl,P){
     if(TYPES[t].cost>P.gold)break;                 // ahorra para esa tropa
     const p=mine[(Math.random()*mine.length)|0];P.gold-=TYPES[t].cost;
     const x=p.x-30+Math.random()*60,y=p.y+62;S.units.push(mk(t,pl,landAt(x,y)?x:p.x,landAt(x,y)?y:p.y))}
-  const army=troops(pl).filter(u=>!u.sea&&!u.path&&!u.tgt);
+  const army=troops(pl).filter(u=>!u.sea&&!u.path&&!u.tgt&&!(u.inBase&&u.inBase.nIn<=1));   // los guardias fijos no cuentan
   if(army.length>=5){
     const head=army[0];let tgt=null,path=null;
     for(const p of S.pts.filter(p=>p.own!==pl).sort((a,b)=>dist(a,head)-dist(b,head)).slice(0,8)){
@@ -1158,7 +1166,8 @@ function vatMaterial(U){
     sh.vertexShader="uniform highp sampler2D vatPos;uniform int vatV;attribute vec4 iAnim;attribute vec3 iTeam;attribute float vMask;\n"+
       "vec3 vatAt(float f){int id=int(f)*vatV+gl_VertexID;return texelFetch(vatPos,ivec2(id%4096,id/4096),0).xyz;}\n"+
       sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\ntransformed=mix(vatAt(iAnim.x),vatAt(iAnim.y),iAnim.z);")
-        .replace("#include <color_vertex>","vColor=mix(color,iTeam*(.3+.95*dot(color,vec3(.299,.587,.114))),vMask)*(1.+iAnim.w);")};
+        .replace("#include <color_vertex>","vColor=mix(color,iTeam*(.3+.95*dot(color,vec3(.299,.587,.114))),vMask)*(1.+iAnim.w);");
+    sh.fragmentShader=sh.fragmentShader.replace("#include <envmap_fragment>","#include <envmap_fragment>\noutgoingLight+=vec3(1.,.95,.86)*pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.)*.28;")};
   return m}
 function vatDepth(U){                            // la sombra tambien se mueve con la animacion
   const m=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
@@ -1294,8 +1303,9 @@ function buildScene(TR){
   const bv=[];for(const [x1,y1,x2,y2] of BPIECES)bv.push(x1-W/2,Math.max(0,hAt(x1,y1))+4,y1-H/2,x2-W/2,Math.max(0,hAt(x2,y2))+4,y2-H/2);
   const bg=new THREE.BufferGeometry();bg.setAttribute("position",new THREE.BufferAttribute(new Float32Array(bv),3));
   const bl=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({color:0xfff0b8,transparent:true,opacity:.85}));bl.frustumCulled=false;scene.add(bl);
-  SHADOW=new THREE.InstancedMesh(new THREE.CircleGeometry(1,14).rotateX(-Math.PI/2),
-    new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.2,depthWrite:false}),3000);
+  SHADOW=new THREE.InstancedMesh(new THREE.RingGeometry(.62,1,24).rotateX(-Math.PI/2),     // aro del color del dueño a los pies
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),3000);
+  SHADOW.setColorAt(0,WHITE);
   SHADOW.frustumCulled=false;SHADOW.count=0;scene.add(SHADOW);
   SELIM=new THREE.InstancedMesh(new THREE.RingGeometry(.8,1,28).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({color:0x5dff4a,transparent:true,opacity:.95,depthWrite:false}),1600);
@@ -1411,7 +1421,7 @@ function syncFrame(dt,t){DT=dt;
     if(!visible(u))continue;                       // niebla: el enemigo fuera de vista no se dibuja
     const h=pose(u,t,dt);putUnit(u,cnt,u.hurt>0);
     if(!u.sea){D.position.set(u.x-W/2,h+1.4,u.y-H/2);D.rotation.set(0,0,0);D.scale.setScalar(u.t==="cab"?19:13);
-      D.updateMatrix();SHADOW.setMatrixAt(si++,D.matrix)}
+      D.updateMatrix();if(si<3000){SHADOW.setColorAt(si,TEAMC[col(u.own)]||WHITE);SHADOW.setMatrixAt(si++,D.matrix)}}
     if(showHP&&bi<5000){const fr=Math.max(0,u.hp/u.max),bw=BARW[u.t],y=h+HEAD[u.t]+(u.sea?0:2);
       D.rotation.copy(BROT);D.position.set(u.x-W/2,y,u.y-H/2);D.scale.set(bw+1.8,4.6,1);D.updateMatrix();HPB.setMatrixAt(bi,D.matrix);
       D.position.set(u.x-W/2-bw/2,y,u.y-H/2);D.scale.set(Math.max(.01,bw*fr),3,1);D.updateMatrix();HPF.setMatrixAt(bi,D.matrix);
@@ -1419,14 +1429,14 @@ function syncFrame(dt,t){DT=dt;
   }
   const fdt=paused||S.over?0:dt;                // en pausa los efectos se congelan
   for(const d of S.dead){d.age+=fdt;if(!visible(d.u))continue;const u=d.u,k=Math.min(1,d.age/.45),e=k*k*(3-2*k),h=u.sea?-2:hAt(u.x,u.y);   // caida y hundimiento
-    const sink=u.sea?Math.max(0,d.age-.4)*22:Math.max(0,d.age-1.6)*16;
+    const sink=u.sea?Math.max(0,d.age-.4)*22:Math.max(0,d.age-2.5)*18;
     const vt=!!VM[u.t];D.position.set(u.x-W/2,h-sink,u.y-H/2);D.rotation.set(u.sea?.25*e:0,u.f,vt?0:(u.id%2?1:-1)*e*(u.sea?.6:1.5));D.scale.setScalar(vt&&u.t==="cab"?.85:1);D.updateMatrix();
     putUnit(u,cnt,false,true,d.age)}
-  S.dead=S.dead.filter(d=>d.age<2.6);
+  S.dead=S.dead.filter(d=>d.age<3.4);
   for(const t in VM)vatCommit(VM[t],cnt[t]);
   for(const k in UIM)for(const p of UIM[k]){p.im.count=cnt[k];p.im.instanceMatrix.needsUpdate=true;p.im.instanceColor.needsUpdate=true}
   HPB.count=HPF.count=bi;HPB.instanceMatrix.needsUpdate=HPF.instanceMatrix.needsUpdate=true;if(bi)HPF.instanceColor.needsUpdate=true;
-  SHADOW.count=si;SHADOW.instanceMatrix.needsUpdate=true;
+  SHADOW.count=si;SHADOW.instanceMatrix.needsUpdate=true;if(SHADOW.instanceColor)SHADOW.instanceColor.needsUpdate=true;
   let ni=0,na=0;for(const b of S.shots){const th=b.tgt.sea?6:hAt(b.tx,b.ty)+12,arc=b.ar?b.arc:30+b.dur*60,   // flechas y balas en parabola
     at=q=>[b.x0+(b.tx-b.x0)*q-W/2,b.h0+(th-b.h0)*q+Math.sin(q*Math.PI)*arc,b.y0+(b.ty-b.y0)*q-H/2],q=Math.min(1,b.t/b.dur),p=at(q);
     D.position.set(p[0],p[1],p[2]);D.rotation.set(0,0,0);D.scale.setScalar(1);
@@ -1437,7 +1447,7 @@ function syncFrame(dt,t){DT=dt;
     if(q>=1){s.visible=false;continue}
     s.position.set(U.x,U.y+K[5]*U.age,U.z);s.scale.setScalar(K[3]+(K[4]-K[3])*q);s.material.opacity=K[6]*(1-q)*(K[1]?1:Math.min(1,q*6))}
   for(const u of sel){const h=u.sea?0:hAt(u.x,u.y);D.position.set(u.x-W/2,h+2,u.y-H/2);D.rotation.set(0,0,0);
-    D.scale.setScalar(u.sea?48:u.t==="cab"?22:15);D.updateMatrix();SELIM.setMatrixAt(ri++,D.matrix)}
+    D.scale.setScalar(u.sea?48:u.t==="cab"?22:15);D.updateMatrix();if(ri<1600)SELIM.setMatrixAt(ri++,D.matrix)}
   SELIM.count=ri;SELIM.instanceMatrix.needsUpdate=true;
   const pulse=.7+.15*Math.sin(t*2.4);MAT.glow.forEach(m=>m.opacity=pulse);MAT.gold.opacity=.6+.3*Math.sin(t*9);
   declutter(dt);
@@ -1497,7 +1507,7 @@ cv.addEventListener("pointerdown",e=>{
   const [cx,cy]=localXY(e);
   if(e.button===2){lmb=null;selbox.style.display="none";rmb={x:e.clientX,y:e.clientY,moved:false};return}
   if(e.button!==0)return;
-  lmb={x0:cx,y0:cy,x1:cx,y1:cy,add:e.shiftKey||e.ctrlKey,box:!!(e.shiftKey||e.ctrlKey)&&e.pointerType!=="touch",sx:e.clientX,sy:e.clientY,camx:camT.x,camz:camT.z,pan:false};
+  lmb={x0:cx,y0:cy,x1:cx,y1:cy,add:e.shiftKey||e.ctrlKey,ctrl:e.ctrlKey,box:!!(e.shiftKey||e.ctrlKey)&&e.pointerType!=="touch",sx:e.clientX,sy:e.clientY,camx:camT.x,camz:camT.z,pan:false};
 });
 function panFrom(o,e){const r=cv.getBoundingClientRect(),k=camDist/r.height*1.15;
   camT.x=o.camx-(e.clientX-o.sx)*k;camT.z=o.camz-(e.clientY-o.sy)*k*1.35}
@@ -1522,7 +1532,7 @@ cv.addEventListener("pointerup",e=>{
     const x0=Math.min(d.x0,d.x1),x1=Math.max(d.x0,d.x1),y0=Math.min(d.y0,d.y1),y1=Math.max(d.y0,d.y1);
     const hits=S.units.filter(u=>{if(u.own!==ME)return false;const s=screenOf(u.x,u.y,(u.sea?10:hAt(u.x,u.y))+16);
       return s&&s.x>=x0&&s.x<=x1&&s.y>=y0&&s.y<=y1});
-    sel=d.add&&!d.box?[...new Set([...sel,...hits])]:hits;if(sel.length)selBase=null;return}
+    sel=d.ctrl?[...new Set([...sel,...hits])]:hits;if(sel.length)selBase=null;return}
   if(pendingMove){pendingMove=false;cv.style.cursor="";give(groundAt(cx,cy),cx,cy);return}
   const u=pick(S.units.filter(v=>v.own===ME),cx,cy,24,44);
   if(u){sel=d.add?[...new Set([...sel,u])]:[u];selBase=null;return}
@@ -1538,7 +1548,7 @@ cv.addEventListener("contextmenu",e=>e.preventDefault());
 cv.addEventListener("wheel",e=>{e.preventDefault();zoomBy(e.deltaY<0?.9:1.11)},{passive:false});
 addEventListener("keydown",e=>{
   if(!S)return;const k=e.key.toLowerCase();
-  if(selBase&&selBase.own===ME){const i="qwer".indexOf(k),j="12345678".indexOf(k);
+  if(selBase&&selBase.own===ME&&!e.repeat){const i="qwer".indexOf(k),j="12345678".indexOf(k);
     if(i>=0){buy(ORDER[i]);return}if(j>=0){buy(ORDER[j]);return}}
   if(k==="a")selectAll();
   if(k==="m"&&sel.length){pendingMove=true;cv.style.cursor="crosshair"}
@@ -1641,21 +1651,50 @@ function buildCard(){
     b.innerHTML=it.icon+`<span class="hk">${it.hk}</span>`+(it.cost?`<span class="cost">${it.cost}</span>`:"");
     b.onclick=it.fn;card.appendChild(b)}
 }
+/* retrato: escena pequeña con el mismo soldado horneado, de su color, haciendo lo mismo que en el mapa */
+const PORT={r:null,scene:null,cam:null,mesh:{},cv:null,M:new THREE.Matrix4()};
+function portraitInit(){if(PORT.r)return true;if(!VATU.esp)return false;
+  try{const c=document.createElement("canvas");PORT.cv=c;
+    PORT.r=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true});PORT.r.setPixelRatio(Math.min(devicePixelRatio,2));PORT.r.setSize(88,88,false)}
+  catch(e){PORT.r=null;return false}
+  PORT.scene=new THREE.Scene();PORT.scene.add(new THREE.HemisphereLight(0xe6eeff,0x3a3020,.7));
+  const k=new THREE.DirectionalLight(0xfff0dc,1.05);k.position.set(-.7,.9,1.2);PORT.scene.add(k);
+  const rim=new THREE.DirectionalLight(0xb8d4ff,.55);rim.position.set(.9,.4,-1);PORT.scene.add(rim);
+  PORT.cam=new THREE.PerspectiveCamera(30,1,1,3000);return true}
+function portraitMesh(t){
+  if(!PORT.mesh[t]){const m=vatMesh(VATU[t],1);m.count=1;PORT.scene.add(m);
+    m.userData.box=new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position);PORT.mesh[t]=m}
+  for(const k in PORT.mesh)PORT.mesh[k].visible=k===t;return PORT.mesh[t]}
+function drawPortrait(){const host=$("portrait"),u=!selBase&&sel.length?sel[0]:null;
+  if(!u||!VATU[u.t]||!portraitInit()){if(PORT.cv&&PORT.cv.parentNode)PORT.cv.remove();host.classList.remove("p3d");return}
+  if(PORT.cv.parentNode!==host){host.innerHTML="";host.appendChild(PORT.cv)}host.classList.add("p3d");
+  const U=VATU[u.t],T=TYPES[u.t],m=portraitMesh(u.t),b=m.userData.box,h=b.max.y-b.min.y,cab=u.t==="cab";
+  const fr=cab?.27:.5,ty=b.max.y-h*fr*.6,d=h*fr/.5;     // cara y hombros (en el caballero, el jinete)
+  m.setMatrixAt(0,PORT.M.makeRotationY(cab?1.15:.42));
+  const an=u.an&&U.clips[u.an]?u.an:"idle",sp=an==="attack"?Math.max(1,U.clips.attack.dur/(T.cd*.92)):an==="walk"?VSPD[u.t]*T.spd/150:1;
+  vatSet(m,0,vatFrame(U,an,u.ant||0,sp),u.hurt>0?.6:0,TEAMC[col(u.own)]);vatCommit(m,1);
+  PORT.cam.position.set(cab?-d*.15:0,ty+h*.03,d);PORT.cam.lookAt(cab?-h*.05:0,ty,0);PORT.r.render(PORT.scene,PORT.cam)}
+const vsTxt=t=>{const up=ORDER.filter(x=>x!==t&&(CTR[t]||{})[x]>=1.4).map(x=>TYPES[x].n.toLowerCase()),
+    dn=ORDER.filter(x=>x!==t&&(CTR[x]||{})[t]>=1.4).map(x=>TYPES[x].n.toLowerCase());
+  return `<p class="vs">${up.length?`<span class="up">Fuerte contra</span> ${up.join(", ")}`:""}${up.length&&dn.length?"<br>":""}${dn.length?`<span class="dn">Débil contra</span> ${dn.join(", ")}`:""}</p>`};
 function renderInfo(){
   let por,html;
   if(selBase){const L=LANDS[selBase.li],mine=S.pts.filter(p=>p.li===selBase.li&&p.own===ME).length;
     por=ICON.keep;html=`<h3>Cuartel de ${L.n}</h3><p>${selBase.port?"Puerto: construye barcos":"Interior"}</p>
       <p>Bases del país: <b>${mine}/${L.nb}</b> tuyas</p><p class="dim">País completo: +${bonusOf(selBase.li)} oro por minuto</p>`}
   else if(sel.length===1){const u=sel[0],T=TYPES[u.t];por=ICON[u.t];
-    html=`<h3>${T.n}</h3><p>Vida <b>${Math.ceil(u.hp)}/${u.max}</b></p><p>Daño ${T.dmg} · Alcance ${T.rng}</p>
-      <p class="dim">${u.carry?`Carga ${u.carry.length}/${HOLD}`:T.s}</p>`}
-  else if(sel.length>1){const c={};sel.forEach(u=>c[u.t]=(c[u.t]||0)+1);por=ICON.all;
-    html=`<h3>${sel.length} unidades</h3>`+ORDER.filter(t=>c[t]).map(t=>`<p>${c[t]} × ${TYPES[t].n}</p>`).join("")}
+    html=`<h3>${T.n}${u.own!==ME?` <span class="dim">· ${u.own<0?"neutral":esc(S.pl[u.own].n)}</span>`:""}</h3><p>Vida <b>${Math.ceil(u.hp)}/${u.max}</b> · Daño ${T.dmg} · Alcance ${T.rng} · Vel. ${T.spd}</p>
+      ${u.carry?`<p class="dim">Carga ${u.carry.length}/${HOLD}</p>`:vsTxt(u.t)}`}
+  else if(sel.length>1){const c={};sel.forEach(u=>c[u.t]=(c[u.t]||0)+1);por=ICON.all;   // un boton por tipo: clic = quedarse solo con ese tipo
+    html=`<h3>${sel.length} unidades</h3><div class="grp">`+ORDER.filter(t=>c[t]).map(t=>`<button class="gu" data-t="${t}" title="Seleccionar solo ${TYPES[t].n.toLowerCase()}s" aria-label="${c[t]} ${TYPES[t].n}: seleccionar solo estos">${ICON[t]}<b>${c[t]}</b></button>`).join("")+"</div>"}
   else{por=ICON.keep;html=`<h3>Guerras de Europa</h3><p class="dim">Clic: seleccionar · Mayús + arrastrar: varias</p>
       <p class="dim">Clic derecho: ordenar · Arrastrar: mover el mapa</p>`}
-  $("portrait").innerHTML=por;$("stats").innerHTML=html;
+  if(selBase||!sel.length||!VATU[sel[0].t]||!portraitInit()){if(PORT.cv&&PORT.cv.parentNode)PORT.cv.remove();$("portrait").classList.remove("p3d");$("portrait").innerHTML=por}
+  $("stats").innerHTML=html;
 }
+$("stats").addEventListener("click",e=>{const b=e.target.closest(".gu");if(!b)return;sel=sel.filter(u=>u.t===b.dataset.t);renderInfo()});
 function renderHUD(){
+  if(selBase&&selBase.own!==ME)selBase=null;
   const P=S.pl[ME];
   $("gold").textContent=Math.floor(P.gold);$("bases").textContent=owned(ME).length;$("basesT").textContent="/"+S.pts.length;
   $("troops").textContent=troops(ME).length;$("pay").textContent=Math.ceil(S.pay);
@@ -1817,13 +1856,13 @@ function onSnap(m){if(NET.role!=="client"||!S||m.peer!==NET.host||!m.data||typeo
     if(pk&8192){u.hit=.22;u.cd=TYPES[t].cd;const tg=NET.units.get(a[o+5]);if(tg)attackFx(u,tg,false)}}}
 function onG(m){if(NET.role!=="client"||!S||m.peer!==NET.host||!m.data)return;const d=m.data;
   if(typeof d.o==="string"&&d.o.length===S.pts.length)S.pts.forEach((p,i)=>{const o=d.o.charCodeAt(i)-49;
-    if(o!==p.own&&o>=-1&&o<S.pl.length){const was=p.own;p.own=o;refreshBase(p);noteCapture(p,was)}});
+    if(o!==p.own&&o>=-1&&o<S.pl.length){const was=p.own;p.own=o;refreshBase(p);noteCapture(p,was);if(o<0&&was===ME)log(`Tu base en <b>${LANDS[p.li].n}</b> se ha quedado sin guardia y está libre.`)}});
   S.pts.forEach(p=>{p.prog=0});
   if(Array.isArray(d.pr))d.pr.forEach(r=>{const p=Array.isArray(r)&&S.pts[r[0]];if(p){p.prog=Math.min(CAPT,Math.max(0,+r[2]/10||0));p.by=r[1]|0}});
   if(Array.isArray(d.pl))d.pl.forEach((r,i)=>{const P=S.pl[i];if(!P||!Array.isArray(r))return;
     P.gold=+r[0]||0;P.kills=+r[1]||0;P.loss=+r[2]||0;if(r[4])P.k="ai";
     if(r[3]&&!P.out){P.out=true;if(i===ME)lost();else log(`${who(i)} ha sido eliminado.`)}});
-  if(+d.tu>S.turn){S.turn=+d.tu;log(`<b>Tributo:</b> +${incomeOf(ME)} oro.`)}
+  if(+d.tu>S.turn){S.turn=+d.tu;if(!S.pl[ME].out)log(`<b>Tributo:</b> +${incomeOf(ME)} oro.`)}
   S.pay=+d.pay||0;paused=!!d.pz;
   if(Array.isArray(d.bd)){const now=performance.now();d.bd.forEach(id=>NET.gone.set(id,now))}
   if(Number.isInteger(d.ov)&&d.ov>-2&&!S.over)end(d.ov<S.pl.length?d.ov:-1)}
@@ -1845,7 +1884,7 @@ function loop(t){
   if(S&&NET.role==="host"&&NET.room)netHost(dt);
   if(S){S.fogT-=dt;if(S.fogT<=0){S.fogT=.25;updFog()}}
   if(!S&&renderer){camT.x+=dt*30;if(camT.x>W/2)camT.x=-W/2;camUpdate(dt);RENDER()}   // menu: vuelo lento sobre el mapa
-  if(S){syncFrame(dt,t/1000);camUpdate(dt);RENDER();
+  if(S){syncFrame(dt,t/1000);camUpdate(dt);RENDER();drawPortrait();
     S.uiT-=dt;if(S.uiT<=0){S.uiT=.2;renderHUD()}
     S.miniT-=dt;if(S.miniT<=0){S.miniT=.25;drawMini()}}
   requestAnimationFrame(loop)}

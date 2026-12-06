@@ -15,5 +15,5 @@ Los originales estan en descargas/. Para regenerar los datos del juego:
 
 hornear.html?solo=brb,bal  hornea solo esos tipos (esp, tir, cab, brb, bal, pic, cle)
 
-Los parches de herramientas/ (integrar.py, graficos.py, rejilla.py, bosques.py, ejercitos.py) ya estan aplicados en guerras-de-europa.html.
+Los parches de herramientas/ (integrar.py, graficos.py, rejilla.py, bosques.py, ejercitos.py, retrato.py, arreglos.py) ya estan aplicados en guerras-de-europa.html.
 Se guardan como registro de lo que hace cada uno; no hace falta volver a aplicarlos.
