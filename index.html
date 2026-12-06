@@ -693,7 +693,29 @@ function mk(t,own,x,y,guard){const T=TYPES[t];
   return{id:uid++,t,own,x,y,hp:T.hp,max:T.hp,cd:0,path:null,tgt:null,ord:false,board:null,
     carry:T.sea?[]:null,guard:!!guard,f:0,w:0,hit:0,sea:!!T.sea,rp:0,aq:Math.random()*.3,aw:0,at:0,hurt:0}}
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const base=p=>{for(const [dx,dy] of [[80,-12],[-80,-12],[0,-80],[0,80]])if(landAt(p.x+dx,p.y+dy))return{x:p.x+dx,y:p.y+dy};return{x:p.x+80,y:p.y-12}};   // la casa, al lado del circulo que tenga tierra
+const HOUSE=new Map();                            // lado elegido para el fuerte de cada base (se calcula al colocar las bases)
+const base=p=>{const h=HOUSE.get(p.x+","+p.y);if(h)return h;
+  for(const [dx,dy] of [[80,-12],[-80,-12],[0,-80],[0,80]])if(landAt(p.x+dx,p.y+dy))return{x:p.x+dx,y:p.y+dy};return{x:p.x+80,y:p.y-12}};   // la casa, al lado del circulo que tenga tierra
+function chooseHouses(){                          // prueba 8 lados y se queda con el que no parte el terreno de alrededor
+  const G=LGRID.slice(),R=4,cand=[[80,-12],[-80,-12],[0,-80],[0,80],[62,-58],[-62,-58],[62,58],[-62,58]];
+  const comps=(cx,cy,G)=>{const seen=new Set();let n=0;   // trozos de tierra libre en la ventana de 9x9 casillas
+    for(let y=cy-R;y<=cy+R;y++)for(let x=cx-R;x<=cx+R;x++){if(x<0||y<0||x>=GX||y>=GY)continue;const k=y*GX+x;if(!G[k]||seen.has(k))continue;n++;
+      const q=[k];seen.add(k);while(q.length){const c=q.pop(),a=c%GX,b=c/GX|0;
+        for(const [nx,ny] of [[a+1,b],[a-1,b],[a,b+1],[a,b-1]]){if(nx<cx-R||nx>cx+R||ny<cy-R||ny>cy+R||nx<0||ny<0||nx>=GX||ny>=GY)continue;const j=ny*GX+nx;if(G[j]&&!seen.has(j)){seen.add(j);q.push(j)}}}}
+    return n};
+  let id=0;
+  LANDS.forEach(L=>L.pts.forEach(([x,y])=>{const a=hash(id++,3)*.5-.25,c=Math.cos(a),s=Math.sin(a),sea=seaDir({x,y});let best=null,bs=1e9;
+    cand.forEach(([dx,dy],ci)=>{const bx=x+dx,by=y+dy;
+      if(![[0,0],[30,26],[-30,26],[30,-26],[-30,-26]].every(([ox,oy])=>landAt(bx+ox,by+oy)))return;   // el fuerte entero en tierra
+      if(elevN(bx,by)>.34)return;
+      const cells=[];
+      for(let gy=Math.max(0,(by-50)/CELL|0);gy<=Math.min(GY-1,(by+50)/CELL|0);gy++)for(let gx=Math.max(0,(bx-50)/CELL|0);gx<=Math.min(GX-1,(bx+50)/CELL|0);gx++){
+        const ex=gx*CELL+CELL/2-bx,ey=gy*CELL+CELL/2-by;if(G[gy*GX+gx]&&Math.abs(ex*c-ey*s)<49&&Math.abs(ex*s+ey*c)<45)cells.push(gy*GX+gx)}
+      const cx=bx/CELL|0,cy=by/CELL|0,before=comps(cx,cy,G);cells.forEach(k=>G[k]=0);const after=comps(cx,cy,G);cells.forEach(k=>G[k]=1);
+      let sc=Math.max(0,after-before)*1000+cells.length+ci*.5;                         // partir el paso es lo peor
+      if(sea!==null){const sa=Math.atan2(dy,dx);sc+=Math.abs(Math.atan2(Math.sin(sa-sea),Math.cos(sa-sea)))*3}   // el puerto, hacia el mar
+      if(sc<bs){bs=sc;best={x:bx,y:by,cells}}});
+    if(best){HOUSE.set(x+","+y,{x:best.x,y:best.y});best.cells.forEach(k=>G[k]=0)}}))}   // la casa, al lado del circulo que tenga tierra
 const owned=pl=>S.pts.filter(p=>p.own===pl);
 const troops=pl=>S.units.filter(u=>u.own===pl);
 const fullNations=pl=>LANDS.map((L,li)=>li).filter(li=>{const ps=S.pts.filter(p=>p.li===li);return ps.length&&ps.every(p=>p.own===pl)});
@@ -724,6 +746,13 @@ function gridBuild(){for(const i of SGU)SGB[i].length=0;SGU.length=0;
     if(!SGB[i].length)SGU.push(i);SGB[i].push(u)}}
 function around(x,y,r,fn){const x0=Math.max(0,(x-r)/SG|0),x1=Math.min(SGW-1,(x+r)/SG|0),y0=Math.max(0,(y-r)/SG|0),y1=Math.min(SGH-1,(y+r)/SG|0);
   for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const b=SGB[j*SGW+i];for(let k=0;k<b.length;k++)if(fn(b[k])===false)return}}
+function towerStep(dt){                          // cada base (tambien las libres) dispara flechas al enemigo mas cercano
+  for(const p of S.pts){p.tcd=(p.tcd||Math.random()*1.5)-dt;if(p.tcd>0)continue;
+    const b=base(p);let best=null,bd=200;           // alcance medido desde el circulo: protege al guardia de arqueros y ballesteros
+    around(p.x,p.y,210,v=>{if(v.hp<=0||v.own===p.own||v.inShip)return;const d=Math.hypot(v.x-p.x,v.y-p.y);if(d<bd){bd=d;best=v}});
+    if(!best){p.tcd=.4;continue}
+    p.tcd=1.1;const h0=hAt(b.x,b.y)+(p.port?50:46),fd=Math.hypot(best.x-b.x,best.y-b.y);
+    S.shots.push({ar:true,x0:b.x,y0:b.y,h0,tx:best.x,ty:best.y,tgt:best,t:0,dur:.1+fd/560,arc:fd*.1,dmg:(p.own<0?10:14)*((CTR.tir||{})[best.t]??1),own:p.own})}}
 function healStep(dt){                           // el sanador cura cada segundo a las 4 tropas suyas mas heridas a su alrededor
   for(const u of S.units){const T=TYPES[u.t];if(!T.heal||u.hp<=0||u.inShip)continue;u.hl=(u.hl||0)-dt;if(u.hl>0)continue;u.hl=1;
     const hurtL=[];around(u.x,u.y,110,v=>{if(v!==u&&v.own===u.own&&v.hp>0&&v.hp<v.max&&!v.sea&&(v.healAt||0)<=S.t&&Math.hypot(v.x-u.x,v.y-u.y)<110)hurtL.push(v)});
@@ -797,7 +826,7 @@ function step(dt){
   updShots(dt);
   separate(dt);
   for(const u of S.units)collide(u,dt);
-  healStep(dt);
+  healStep(dt);towerStep(dt);
   for(const u of S.units)if(u.hp<=0&&!u.inShip)S.dead.push({u,age:0});   // caen al suelo antes de desaparecer
   S.units=S.units.filter(u=>u.hp>0);
   sel=sel.filter(u=>u.hp>0);
@@ -1105,6 +1134,32 @@ function houseGeo(c){                              // fuerte de guerra: empaliza
   add(box(5,5,5,-6,6.5,22),0x8a6a44);add(box(4,4,4,-1.5,6,24),0x9a7a50);                                       // cajas
   add(box(16,1.2,1.2,-2,12,-21),BEAM);for(let i=0;i<5;i++){const x=-8+i*3;add(cyl(.35,.35,14,x,11,-20.6,0,4),BEAM);add(con(.8,2.4,x,19,-20.6,4),0xb8c0c8)}   // armero con lanzas
   return mergeGeos(L)}
+function portGeo(c){                              // puerto: muelle de piedra, faro con linterna, almacen con tejado del bando, grua y barca
+  const L=[],add=(g,k)=>L.push([g,k]),ST=0x9a958a,ST2=0x6e6a62,BEAM=0x553a22,PLANK=0x7a5a38,WALL=0xc9b48a,DOOR=0x3a2616,ROPE=0xc9b98f;
+  add(box(74,4,64,0,2,0),ST2);add(box(74,1.2,4,0,4.6,30.5),ST);                       // explanada y bordillo
+  for(let x=-30;x<=30;x+=6)add(box(5.6,.4,62,x,4.3,0),0x7b766c);                       // losas
+  const lx=-21,lz=-15;                                                                   // faro
+  add(cyl(11,13,6,lx,7,lz,0,14),ST2);add(cyl(8.5,10.5,40,lx,30,lz,0,14),0xe8e4da);
+  for(const y of [18,34])add(cyl(9.6-(y-18)*.04,10-(y-18)*.04,5,lx,y,lz,0,14),c);       // franjas del color del dueño
+  add(cyl(12,12,2,lx,51,lz,0,14),ST2);for(let i=0;i<10;i++){const a=i/10*6.283;add(box(1,4,1,lx+Math.sin(a)*11.3,54,lz+Math.cos(a)*11.3),BEAM)}
+  add(cyl(5.5,5.5,9,lx,56.5,lz,0,10),0xffe9a6);add(cyl(6.2,6.2,1.2,lx,61.4,lz,0,10),ST2);add(con(7.5,8,lx,66,lz,10),c);   // linterna encendida y cupula
+  for(const [wy,wa] of [[20,0],[30,2],[40,4]])add(box(2.4,4,.6,lx+Math.sin(wa)*9.6,wy,lz+Math.cos(wa)*9.6,0,wa),0x1c1e22);
+  add(box(5,8,1,lx,10,lz+10.4),DOOR);
+  const hx=14,hz=-9;                                                                     // almacen de entramado
+  add(box(32,18,24,hx,13,hz),WALL);for(const [dx,dz] of [[-16,-12],[16,-12],[-16,12],[16,12],[0,12],[0,-12]])add(box(2.2,18,2.2,hx+dx,13,hz+dz),BEAM);
+  add(box(33,2,25,hx,22.5,hz),BEAM);
+  add(box(36,2.6,15,hx,27.4,hz+6.4,.62),c);add(box(36,2.6,15,hx,27.4,hz-6.4,-.62),c);add(box(36,2.4,2.4,hx,32,hz),BEAM);
+  add(box(12,13,1.2,hx-6,10.5,hz+12.6),DOOR);add(box(1,13,1.4,hx-6,10.5,hz+13.2),BEAM);add(box(6,5,1,hx+8,15,hz+12.6),0x1c1e22);
+  add(box(1.2,22,1.2,hx+16.5,26,hz-12.5),BEAM);add(box(8,6,.6,hx+20.5,34,hz-12.5),c);     // estandarte
+  const cx=22,cz=19;                                                                     // grua de madera con fardo colgando
+  add(box(3,30,3,cx,19,cz),BEAM);add(box(3,3,3,cx,34,cz),BEAM);add(box(2.2,2.2,22,cx,33,cz+9,-.35),BEAM);
+  add(box(.4,14,.4,cx,24,cz+18),ROPE);add(box(6,5,6,cx,15,cz+18),0x8a6a44);add(box(6.2,1,6.2,cx,17.6,cz+18),BEAM);
+  for(const [bx,bz] of [[-2,20],[2.6,22],[-1,25],[6,24]]){add(cyl(2.1,2.1,4.4,bx,6.2,bz,0,8),0x7a5434);add(cyl(2.2,2.2,.5,bx,7.4,bz,0,8),0x3a3a3a)}   // barriles
+  add(box(5,5,5,10,6.5,25),0x8a6a44);add(box(4,4,4,14.5,6,26),0x9a7a50);add(box(4.5,3.5,4.5,10.5,10.7,25.3),0x9a7a50);   // cajas
+  add(tf(cyl(6,6,20,0,0,0,0,10),-8,5.5,23,0,0,Math.PI/2),PLANK);add(box(20,3,10,-8,7,23),0x5a3f28);   // barca varada
+  add(box(1,1,9,-12,9.2,23,0,.2),PLANK);add(box(1,1,9,-4,9.2,23,0,-.2),PLANK);
+  add(cyl(1.4,1.4,6,-30,7,24,0,6),BEAM);add(cyl(1.4,1.4,6,30,7,-24,0,6),BEAM);            // bolardos
+  return mergeGeos(L)}
 function platGeo(c){                               // plaza de armas: dos gradas de piedra, losas, cuatro braseros y estandartes del dueño
   const L=[],add=(g,k)=>L.push([g,k]),ST=0x8f8b82,ST2=0x6e6a62,DK=0x4c4842;
   add(cyl(44,46,2.6,0,1.3,0,0,28),ST2);add(cyl(40.5,42,3,0,4,0,0,28),ST);add(cyl(35,35,.8,0,5.6,0,0,28),0x5c5850);
@@ -1337,7 +1392,7 @@ const MADE={};
 function ensureColor(o){if(MADE[o])return;MADE[o]=1;  // mallas de un color solo cuando un jugador lo usa
   for(const t of ORDER)if(!VM[t])UIM[t+o]=(PARTS[t]||PARTS.esp).map(p=>{const pv=p.pv||[0,0,0],g=mergeGeos(p.g(TEAM[o])),cap=t==="bar"?160:1300;
     g.translate(-pv[0],-pv[1],-pv[2]);return{im:inst(g,cap),pv,a:p.a,cap}});   // cuerpo, piernas y brazo de armas: cada pieza gira en su pivote
-  GEO["house"+o]=houseGeo(TEAM[o]);GEO["plat"+o]=platGeo(TEAM[o]);
+  GEO["house"+o]=houseGeo(TEAM[o]);GEO["port"+o]=portGeo(TEAM[o]);GEO["plat"+o]=platGeo(TEAM[o]);
   MAT.glow[o]=new THREE.MeshBasicMaterial({...MAT.glowOpt,color:TEAM[o],opacity:.75});
   MAT.ring[o]=new THREE.MeshBasicMaterial({color:new THREE.Color(TEAM[o]).lerp(new THREE.Color(0xffffff),.35),transparent:true,opacity:.95,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3})}
 /* ================= niebla de guerra ================= */
@@ -1369,7 +1424,7 @@ function resetScene(){
   [baseRoot,labelRoot].forEach(g=>{while(g.children.length)g.remove(g.children[0])});
   S.pts.forEach(p=>{
     const o=col(p.own),b=base(p),h=hAt(p.x,p.y);
-    const house=new THREE.Mesh(GEO["house"+o],MAT.vc);
+    const house=new THREE.Mesh(GEO[(p.port?"port":"house")+o],MAT.vc);
     house.position.set(b.x-W/2,hAt(b.x,b.y)-2,b.y-H/2);house.rotation.y=hash(p.id,3)*.5-.25;house.scale.setScalar(.92);
     const plat=new THREE.Mesh(GEO["plat"+o],MAT.vc);plat.position.set(p.x-W/2,h-1,p.y-H/2);
     const glow=new THREE.Mesh(GEO.glow,MAT.glow[o]);glow.position.set(p.x-W/2,h+5.8,p.y-H/2);
@@ -1385,7 +1440,7 @@ function resetScene(){
     s.position.set(c.x-W/2,Math.max(0,hAt(c.x,c.y))+60,c.y-H/2);s.userData.pri=L.nb;s.material.opacity=0;labelRoot.add(s);LBL.push(s)});
   LBL.sort((a,b)=>b.userData.pri-a.userData.pri);
 }
-function refreshBase(p){const o=col(p.own);p.house.geometry=GEO["house"+o];p.plat.geometry=GEO["plat"+o];p.glow.material=MAT.glow[o];p.ring.material=MAT.ring[o]}
+function refreshBase(p){const o=col(p.own);p.house.geometry=GEO[(p.port?"port":"house")+o];p.plat.geometry=GEO["plat"+o];p.glow.material=MAT.glow[o];p.ring.material=MAT.ring[o]}
 
 const HEAD={esp:41,tir:38,cab:47,brb:43,bal:38,pic:36,cle:47,bar:84},BARW={esp:20,tir:20,cab:28,brb:22,bal:20,pic:18,cle:20,bar:48},LEAD={esp:.45,tir:.35,cab:.4,brb:.5,bal:.35,pic:.3,cle:.4,bar:.4};
 const ZERO=new THREE.Matrix4().makeScale(0,0,0),G={leg:0,st:0,arrow:false,gal:null};
@@ -1892,7 +1947,7 @@ let NUMPTS=0;
 function boot(){
   const bt=$("boott"),next=(msg,fn)=>{bt.textContent=msg;setTimeout(fn,20)};
   next("Pintando el terreno…",()=>{buildTerrain();
-    next("Trazando caminos…",()=>{buildGrids();placeBases();buildPads();paintTerrain();const TR=plantTrees();
+    next("Trazando caminos…",()=>{buildGrids();placeBases();chooseHouses();buildPads();paintTerrain();const TR=plantTrees();
       next("Plantando bosques…",async()=>{await loadUnits();await loadTerrain();buildObstacles(TR);buildScene(TR);buildMini();resize();NUMPTS=LANDS.reduce((a,L)=>a+L.pts.length,0);
         camT.set(W*.05,0,-H*.05);camDist=2600;lobbyInit();$("lobby").classList.add("on");
         $("boot").classList.remove("on");requestAnimationFrame(loop);netInit()})})});
