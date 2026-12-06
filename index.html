@@ -75,6 +75,30 @@ body{margin:0;background:var(--ink);color:var(--fg);font-family:var(--body);font
 .cmd svg{width:26px;height:26px}
 .cmd .hk{position:absolute;left:3px;top:1px;font:700 10px var(--body);color:#fff}
 .cmd .cost{position:absolute;right:3px;bottom:1px;font:700 10px var(--body);color:var(--gold)}
+#tip{position:absolute;z-index:30;width:288px;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .12s,transform .12s;
+  background:linear-gradient(180deg,rgba(40,34,25,.97),rgba(15,12,9,.97));border:1px solid var(--trim);border-radius:4px;padding:10px 12px 9px;
+  box-shadow:0 0 0 1px #000,0 10px 28px #000d,inset 0 1px 0 #ffffff17;color:var(--fg);font:13px/1.4 var(--body)}
+#tip.on{opacity:1;transform:none}
+#tip .tt{display:flex;align-items:center;gap:9px;padding-bottom:7px;margin-bottom:7px;border-bottom:1px solid #5b4b2a}
+#tip .tt>svg{width:30px;height:30px;color:var(--gold);flex:none;filter:drop-shadow(0 1px 0 #000)}
+#tip h4{margin:0;font:700 17px/1.1 var(--display);color:var(--gold);text-shadow:0 1px 0 #000}
+#tip .sub{font-size:11.5px;color:var(--dim)}
+#tip .price{margin-left:auto;display:flex;align-items:center;gap:5px;font:700 16px var(--display);color:#ffe28a}
+#tip .coin{width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff1b8,#d9a53a 55%,#7a5a1a);box-shadow:0 0 0 1px #3a2a0a}
+#tip .st{display:grid;grid-template-columns:66px 1fr 36px;align-items:center;gap:7px;margin:3px 0;font-size:12px;color:#d9cfb4}
+#tip .st b{text-align:right;color:var(--fg);font-variant-numeric:tabular-nums}
+#tip .bar{height:7px;background:#0b0d0c;border:1px solid #3a3226;border-radius:4px;overflow:hidden}
+#tip .bar i{display:block;height:100%;background:linear-gradient(90deg,#b07f24,#f3cd56)}
+#tip .vs{margin-top:7px;font-size:12px;line-height:1.9}
+#tip .vs>span:first-child{display:inline-block;width:86px}
+#tip .up>span:first-child{color:#9be38a}#tip .dn>span:first-child{color:#f0a090}
+#tip .chip{display:inline-flex;align-items:center;gap:3px;margin:0 3px 0 0;padding:0 7px 0 4px;border-radius:9px;font-size:11px;white-space:nowrap}
+#tip .chip svg{width:13px;height:13px}
+#tip .up .chip{background:#1d3818;color:#bdf0ae}#tip .dn .chip{background:#3e1c16;color:#f6b8aa}
+#tip p.d{margin:8px 0 0;color:#e6dcc0;font:italic 12.5px/1.45 Georgia,serif}
+#tip .key{display:inline-block;min-width:18px;margin-left:4px;padding:0 4px;border:1px solid #7a6233;border-radius:3px;background:#2a241b;color:#fff;font:700 11px var(--body);text-align:center}
+#tip .foot{margin-top:8px;padding-top:6px;border-top:1px solid #3a3226;display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim)}
+#tip .foot .no{color:#f0a090}
 .slot{background:#0f1110;border:1px solid #2a251c;border-radius:3px}
 .zoom{position:absolute;right:10px;bottom:calc(var(--ch) + 12px);display:grid;gap:4px}
 .zoom button{width:34px;height:30px;font:700 16px var(--body);color:var(--gold);border-radius:3px;cursor:pointer}
@@ -1257,7 +1281,7 @@ function vatState(u,T,dt,dead,age){                // que clip y en que momento 
   if(u.an!==want){u.an=want;u.ant=0}u.ant+=dt;
   return vatFrame(U,want,u.ant,want==="walk"?VSPD[u.t]*T.spd/150:1)}
 let SUN=null,COMP=null;const SUNDIR=new THREE.Vector3(-.55,1.25,.75).normalize();
-let MARK=null;const GROUND={};
+let MARK=null,DESTL=null,DESTR=null;const GROUND={};
 const QUAL={hi:true,auto:true,ft:0,n:0,t:0};            // la preferencia guardada se lee al arrancar
 function RENDER(){if(COMP&&QUAL.hi)COMP.render();else renderer.render(scene,camera)}
 function setQuality(hi,why){if(!renderer||QUAL.hi===hi&&!why)return;QUAL.hi=hi;      // Alta: sombras, brillo y suelo con relieve. Ligera: nada de eso
@@ -1320,8 +1344,15 @@ function buildScene(TR){
   Object.assign(FOGU.value,{magFilter:THREE.LinearFilter,minFilter:THREE.LinearFilter,generateMipmaps:false,unpackAlignment:1,needsUpdate:true});
   fogify(tmat);const ground=new THREE.Mesh(geo,tmat);ground.receiveShadow=true;scene.add(ground);
   GROUND.mesh=ground;GROUND.hi=tmat;GROUND.lo=new THREE.MeshLambertMaterial({map:tex});fogify(GROUND.lo);   // suelo sencillo para el modo ligero
-  MARK=new THREE.Mesh(new THREE.RingGeometry(12,17,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x7dff6a,transparent:true,depthTest:false,depthWrite:false,fog:false}));
-  MARK.renderOrder=40;MARK.visible=false;scene.add(MARK);
+  {const mm=()=>new THREE.MeshBasicMaterial({color:0x7dff6a,transparent:true,depthTest:false,depthWrite:false,fog:false});   // aro que se cierra + flecha que bota
+    MARK=new THREE.Group();const ring=new THREE.Mesh(new THREE.RingGeometry(13,17,40).rotateX(-Math.PI/2),mm()),dot=new THREE.Mesh(new THREE.CircleGeometry(4,20).rotateX(-Math.PI/2),mm()),
+      arrow=new THREE.Mesh(new THREE.ConeGeometry(6,14,4).rotateX(Math.PI),mm());arrow.position.y=22;MARK.add(ring,dot,arrow);MARK.userData={ring,dot,arrow,t:0};
+    MARK.traverse(o=>{o.renderOrder=40});MARK.visible=false;scene.add(MARK);
+    DESTL=new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position",new THREE.BufferAttribute(new Float32Array(300*6),3)),
+      new THREE.LineDashedMaterial({color:0xc4ffb0,dashSize:10,gapSize:6,transparent:true,opacity:.9,depthTest:false,fog:false}));
+    DESTL.frustumCulled=false;DESTL.renderOrder=39;scene.add(DESTL);
+    DESTR=new THREE.InstancedMesh(new THREE.RingGeometry(.7,1,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x9dff8a,transparent:true,opacity:.9,depthTest:false,depthWrite:false,fog:false}),60);
+    DESTR.frustumCulled=false;DESTR.renderOrder=39;DESTR.count=0;scene.add(DESTR)}
   // agua translucida con ondas
   RIP=new THREE.CanvasTexture(makeRipple());RIP.wrapS=RIP.wrapT=THREE.RepeatWrapping;RIP.repeat.set(36,41);
   const RN=new THREE.CanvasTexture(makeRippleNormal());RN.wrapS=RN.wrapT=THREE.RepeatWrapping;RIP.repeat.set(36*5,41*5);
@@ -1524,7 +1555,16 @@ function syncFrame(dt,t){DT=dt;
   for(const p of S.pts){const o=col(p.own);p.glow.material=p.prog>0?MAT.gold:MAT.glow[o];
     p.ring.scale.setScalar(p.prog>0?1+p.prog/CAPT*.25:1)}
   RIP.offset.x+=dt*.004;RIP.offset.y+=dt*.0025;
-  if(MARK&&MARK.visible){const t=MARK.userData.t-=dt,k=Math.max(0,t/.6);MARK.scale.setScalar(.6+.8*k);MARK.material.opacity=k;if(t<=0)MARK.visible=false}
+  if(MARK&&MARK.visible){const h=MARK.userData,t=h.t-=dt,k=Math.max(0,Math.min(1,t/.4)),a=1-Math.max(0,t-.8)/.3;   // aparece, el aro se cierra y la flecha bota
+    h.ring.scale.setScalar(.55+.9*Math.max(0,t-.3)/.8);h.arrow.position.y=18+Math.abs(Math.sin((1.1-t)*9))*9;h.arrow.rotation.y+=dt*4;
+    for(const m of [h.ring,h.dot,h.arrow])m.material.opacity=Math.min(1,a)*k;if(t<=0)MARK.visible=false}
+  if(DESTL){const a=DESTL.geometry.attributes.position.array,seen=new Set();let n=0,r=0;   // linea de cada tropa seleccionada a su destino
+    for(const u of sel){if(!u.dest||u.own!==ME||n>=300)continue;const d=u.dest,tx=d.u?d.u.x:d.x,ty=d.u?d.u.y:d.y;
+      if(d.u&&d.u.hp<=0||Math.hypot(u.x-tx,u.y-ty)<26||performance.now()-d.t>25000||!d.u&&NET.role!=="client"&&!u.path){u.dest=null;continue}
+      const h1=(u.sea?0:hAt(u.x,u.y))+4,h2=(d.u&&d.u.sea?0:Math.max(0,hAt(tx,ty)))+4;a.set([u.x-W/2,h1,u.y-H/2,tx-W/2,h2,ty-H/2],n*6);n++;
+      const key=(tx/8|0)+","+(ty/8|0);if(r<60&&!seen.has(key)){seen.add(key);D.position.set(tx-W/2,h2-1,ty-H/2);D.rotation.set(0,0,0);D.scale.setScalar(d.u?16:7+Math.sin(t*5)*1.2);D.updateMatrix();DESTR.setMatrixAt(r++,D.matrix)}}
+    DESTL.geometry.setDrawRange(0,n*2);DESTL.geometry.attributes.position.needsUpdate=true;if(n)DESTL.computeLineDistances();
+    DESTR.count=r;DESTR.instanceMatrix.needsUpdate=true}
 }
 
 function declutter(dt){                          // nombres: los paises grandes primero; el que choca con otro se oculta
@@ -1630,13 +1670,19 @@ addEventListener("keydown",e=>{
     if(e.key==="ArrowLeft")camT.x-=s;if(e.key==="ArrowRight")camT.x+=s;if(e.key==="ArrowUp")camT.z-=s;if(e.key==="ArrowDown")camT.z+=s}
   if(k==="+"||k==="=")zoomBy(.85);if(k==="-")zoomBy(1.18);
 });
+function markOrder(x,y,c){if(!MARK)return;const h=MARK.userData;MARK.position.set(x-W/2,Math.max(0,hAt(x,y))+3,y-H/2);
+  for(const k of ["ring","dot","arrow"])h[k].material.color.setHex(c);h.t=1.1;MARK.scale.setScalar(Math.max(1,camDist/650));MARK.visible=true}   // mas grande si la camara esta lejos
 function give(b,cx,cy){
-  if(b&&MARK){MARK.position.set(b.x-W/2,Math.max(0,hAt(b.x,b.y))+3,b.y-H/2);MARK.userData.t=.6;MARK.visible=true}
-  if(!sel.length||!b)return;
+  if(!sel.length||!b){if(b)markOrder(b.x,b.y,0x7dff6a);return}
   let foe=null,ship=null;
   if(cx!=null){foe=pick(S.units.filter(v=>v.own!==ME&&visible(v)),cx,cy,28,46);ship=pick(S.units.filter(v=>v.own===ME&&v.sea),cx,cy,0,48)}
+  const tg=foe||ship;markOrder(tg?tg.x:b.x,tg?tg.y:b.y,foe?0xff5a48:ship?0x6ac8ff:0x7dff6a);   // verde mover, rojo atacar, azul embarcar
+  const n=sel.length,cols=Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols);
+  const now=performance.now();sel.forEach((u,i)=>{u.dest=tg?{u:tg,t:now}:{t:now,x:b.x+((i%cols)-(cols-1)/2)*(u.sea?90:34),y:b.y+(((i/cols)|0)-(rows-1)/2)*(u.sea?90:34)}});
   if(NET.role==="client"){netCmd({t:"o",u:sel.slice(0,400).map(u=>u.id&65535),x:Math.round(b.x),y:Math.round(b.y),f:foe?foe.id&65535:-1,s:ship?ship.id&65535:-1});return}
-  if(doOrder(ME,sel,b,foe,ship))log("Sin camino por tierra hasta ahí: embarca las tropas en un <b>barco</b> desde un puerto.");
+  const fail=doOrder(ME,sel,b,foe,ship);
+  sel.forEach(u=>{const d=u.dest;if(!d||d.u)return;if(!u.ord||!u.path)u.dest=null;else if(u.path.length){const q=u.path[u.path.length-1];d.x=q.x;d.y=q.y}});   // la linea acaba donde de verdad llega (orilla si mandas al mar)
+  if(fail)log("Sin camino por tierra hasta ahí: embarca las tropas en un <b>barco</b> desde un puerto.");
 }
 function doOrder(pl,units,b,foe,ship){            // la misma orden para el jugador local y para los amigos online
   const n=units.length,cols=Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols);
@@ -1650,7 +1696,7 @@ function doOrder(pl,units,b,foe,ship){            // la misma orden para el juga
     if(!ok)failed++});
   return failed}
 function selectAll(){sel=troops(ME);selBase=null}
-function stopSel(){if(NET.role==="client"){netCmd({t:"s",u:sel.slice(0,400).map(u=>u.id&65535)});return}doStop(sel)}
+function stopSel(){sel.forEach(u=>u.dest=null);if(NET.role==="client"){netCmd({t:"s",u:sel.slice(0,400).map(u=>u.id&65535)});return}doStop(sel)}
 function doStop(us){us.forEach(u=>{u.path=null;u.tgt=null;u.ord=false;u.board=null})}
 function buy(t){
   if(!selBase||selBase.own!==ME)return;
@@ -1707,21 +1753,40 @@ const ICON={
  all:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="7" cy="9" r="3"/><circle cx="17" cy="9" r="3"/><circle cx="12" cy="17" r="3"/></svg>',
  keep:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 21V9h3v3h3V9h2v3h2V9h2v3h3V9h3v12h-7v-5h-4v5z"/></svg>'};
 let cardSig="";
+function tipUnit(t,hk){                          // ficha de una tropa: precio, barras comparadas con las demas, fuerte/debil y descripcion
+  const T=TYPES[t],L=ORDER.filter(x=>x!=="bar"),mx=k=>Math.max(...L.map(x=>k(TYPES[x]))),dps=T.dmg/T.cd;
+  const row=(n,v,max,txt)=>`<div class="st"><span>${n}</span><span class="bar"><i style="width:${Math.round(Math.min(1,v/max)*100)}%"></i></span><b>${txt}</b></div>`;
+  const up=ORDER.filter(x=>x!==t&&(CTR[t]||{})[x]>=1.4),dn=ORDER.filter(x=>x!==t&&(CTR[x]||{})[t]>=1.4);
+  const chips=a=>a.map(x=>`<span class="chip">${ICON[x]}${TYPES[x].n}</span>`).join("");
+  const why=t==="bar"&&selBase&&!selBase.port?"Solo en puertos":S&&S.pl[ME]&&S.pl[ME].gold<T.cost?"Te falta oro":"";
+  return `<div class="tt">${ICON[t]}<div><h4>${T.n}</h4><div class="sub">${T.sea?"Flota":T.heal?"Apoyo":T.rng>60?"Ataque a distancia":"Cuerpo a cuerpo"}</div></div><span class="price"><span class="coin"></span>${T.cost}</span></div>`+
+    row("Vida",T.hp,mx(x=>x.hp),T.hp)+row("Daño/s",dps,mx(x=>x.dmg/x.cd),dps.toFixed(1))+row("Alcance",T.rng,mx(x=>x.rng),T.rng)+row("Velocidad",T.spd,mx(x=>x.spd),T.spd)+
+    (T.heal?`<div class="st"><span>Cura</span><span class="bar"><i style="width:100%;background:linear-gradient(90deg,#2f8a40,#86ff8c)"></i></span><b>${T.heal}/s</b></div>`:"")+
+    (up.length?`<div class="vs up"><span>Fuerte contra</span>${chips(up)}</div>`:"")+(dn.length?`<div class="vs dn"><span>Débil contra</span>${chips(dn)}</div>`:"")+
+    `<p class="d">${T.s}</p><div class="foot"><span>Tecla<span class="key">${hk}</span></span><span class="${why?"no":""}">${why||"Clic para reclutar"}</span></div>`}
+const tipCmd=(icon,name,txt,hk)=>`<div class="tt">${icon}<div><h4>${name}</h4></div></div><p class="d" style="margin-top:0">${txt}</p><div class="foot"><span>Tecla<span class="key">${hk}</span></span></div>`;
+function showTip(b){const g=document.querySelector(".game");let t=$("tip");if(!t){t=document.createElement("div");t.id="tip";t.setAttribute("role","tooltip");g.appendChild(t)}
+  t.innerHTML=b._tip();const gr=g.getBoundingClientRect(),br=b.getBoundingClientRect();
+  t.style.left=Math.max(8,Math.min(gr.width-t.offsetWidth-8,br.right-gr.left-t.offsetWidth))+"px";
+  t.style.top=Math.max(8,br.top-gr.top-t.offsetHeight-10)+"px";t.classList.add("on")}
+function hideTip(){const t=$("tip");if(t)t.classList.remove("on")}
 function buildCard(){
   let items;
   if(selBase&&selBase.own===ME)items=ORDER.map((t,i)=>({id:"c_"+t,hk:"12345678"[i],icon:ICON[t],cost:TYPES[t].cost,
-    title:`${TYPES[t].n} (${"12345678"[i]}) · ${TYPES[t].cost} oro · ${TYPES[t].s}`,fn:()=>buy(t)}));
+    title:`${TYPES[t].n} (${"12345678"[i]}) · ${TYPES[t].cost} oro · ${TYPES[t].s}`,fn:()=>buy(t),tip:()=>tipUnit(t,"12345678"[i])}));
   else if(sel.length)items=[
-    {id:"c_move",hk:"M",icon:ICON.move,title:"Mover (M): después toca el mapa",fn:()=>{pendingMove=true;cv.style.cursor="crosshair"}},
-    {id:"c_stop",hk:"S",icon:ICON.stop,title:"Detener (S)",fn:stopSel},
-    {id:"c_all",hk:"A",icon:ICON.all,title:"Seleccionar todas tus tropas (A)",fn:selectAll}];
-  else items=[{id:"c_all",hk:"A",icon:ICON.all,title:"Seleccionar todas tus tropas (A)",fn:selectAll}];
-  const card=$("card");card.innerHTML="";
+    {id:"c_move",hk:"M",icon:ICON.move,title:"Mover (M): después toca el mapa",fn:()=>{pendingMove=true;cv.style.cursor="crosshair"},
+      tip:()=>tipCmd(ICON.move,"Mover","Pulsa y luego toca el mapa: las tropas van allí sin pararse a pelear. Con clic derecho en el mapa es lo mismo.","M")},
+    {id:"c_stop",hk:"S",icon:ICON.stop,title:"Detener (S)",fn:stopSel,tip:()=>tipCmd(ICON.stop,"Detener","Las tropas se paran donde están y vuelven a defenderse solas.","S")},
+    {id:"c_all",hk:"A",icon:ICON.all,title:"Seleccionar todas tus tropas (A)",fn:selectAll,tip:()=>tipCmd(ICON.all,"Todas las tropas","Selecciona a todo tu ejército de una vez.","A")}];
+  else items=[{id:"c_all",hk:"A",icon:ICON.all,title:"Seleccionar todas tus tropas (A)",fn:selectAll,tip:()=>tipCmd(ICON.all,"Todas las tropas","Selecciona a todo tu ejército de una vez.","A")}];
+  const card=$("card");card.innerHTML="";hideTip();
   for(let i=0;i<12;i++){const it=items[i];
     if(!it){const d=document.createElement("div");d.className="slot";card.appendChild(d);continue}
-    const b=document.createElement("button");b.className="cmd";b.id=it.id;b.title=it.title;b.setAttribute("aria-label",it.title);
+    const b=document.createElement("button");b.className="cmd";b.id=it.id;b.setAttribute("aria-label",it.title);
+    if(it.tip){b._tip=it.tip;b.onpointerenter=b.onfocus=()=>showTip(b);b.onpointerleave=b.onblur=hideTip}else b.title=it.title;
     b.innerHTML=it.icon+`<span class="hk">${it.hk}</span>`+(it.cost?`<span class="cost">${it.cost}</span>`:"");
-    b.onclick=it.fn;card.appendChild(b)}
+    b.onclick=()=>{it.fn();if(b._tip&&$("tip")&&$("tip").classList.contains("on"))setTimeout(()=>{if(b.isConnected)showTip(b)},0)};card.appendChild(b)}
 }
 /* retrato: escena pequeña con el mismo soldado horneado, de su color, haciendo lo mismo que en el mapa */
 const PORT={r:null,scene:null,cam:null,mesh:{},cv:null,M:new THREE.Matrix4()};
