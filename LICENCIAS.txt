@@ -1,0 +1,19 @@
+Recursos de terceros usados en Guerras de Europa (todos CC0: dominio público, uso comercial libre, sin atribución obligatoria)
+
+- Personajes, armas y animaciones: KayKit Character Pack Adventurers 2.0 y KayKit Character Animations 1.1, de Kay Lousberg
+  https://kaylousberg.itch.io/kaykit-adventurers  ·  https://kaylousberg.itch.io/kaykit-character-animations
+- Caballo: Ultimate Animated Animal Pack, de Quaternius (descargado de poly.pizza)
+  https://quaternius.com/packs/ultimateanimatedanimals.html  ·  https://poly.pizza/m/qvTrSG9pZF
+- Texturas de terreno: ambientCG (Grass004, Ground037, Rock064, Snow015, Ground054, Ground080)
+  https://ambientcg.com
+
+Los originales estan en descargas/. Para regenerar los datos del juego:
+  python herramientas/servidor.py            (deja abierto; sirve en http://127.0.0.1:8766/)
+  abrir http://127.0.0.1:8766/herramientas/hornear.html   -> horneado/esp.bin, tir.bin, cab.bin
+  python herramientas/empaquetar.py           -> horneado/unidades.js
+  python herramientas/integrar.py <juego.html> (solo sobre una version sin integrar)
+
+hornear.html?solo=brb,bal  hornea solo esos tipos (esp, tir, cab, brb, bal, pic, cle)
+
+Los parches de herramientas/ (integrar.py, graficos.py, rejilla.py, bosques.py, ejercitos.py) ya estan aplicados en guerras-de-europa.html.
+Se guardan como registro de lo que hace cada uno; no hace falta volver a aplicarlos.
